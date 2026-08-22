@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: q-vallo
+    env: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /login.php
+    envVars:
+      - key: DB_DRIVER
+        value: pgsql
+      - key: DB_SSLMODE
+        value: require
+      # DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASS are set in the
+      # Render dashboard from the Supabase connection string — not committed
+      # to the repo because the password is a secret.

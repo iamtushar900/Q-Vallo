@@ -57,8 +57,12 @@ from a CDN at runtime: **qrcodejs** (generates QR images in the browser) and
 ## 2. Requirements
 
 - PHP 7.4 or newer (8.x recommended) with the **PDO MySQL** extension
-- MySQL 5.7+/MariaDB 10.3+
-- Any standard Apache/Nginx host, or XAMPP/WAMP/MAMP for local use
+- MySQL 5.7+ / MariaDB 10.3+, **or** Postgres 12+ (e.g. Supabase). The app
+  is written against a portable SQL subset; pick either DB at deploy time
+  with the `DB_DRIVER` env var (`mysql` default, `pgsql` for Supabase).
+- Any standard Apache/Nginx host, or XAMPP/WAMP/MAMP for local use.
+  For the fully-free hosting path (GitHub + Supabase + Render + UptimeRobot)
+  see [`docs/DEPLOY-SUPABASE.md`](docs/DEPLOY-SUPABASE.md).
 - A device with a camera (phone) for the scanning screen — works in any
   modern mobile browser over HTTPS (camera access requires a secure origin;
   `localhost` is exempt for local testing)

@@ -10,7 +10,7 @@ if (isSuperAdmin()) {
     $totalEvents    = (int)$pdo->query("SELECT COUNT(*) c FROM events")->fetch()['c'];
     $activeEvents   = (int)$pdo->query("SELECT COUNT(*) c FROM events WHERE status='active'")->fetch()['c'];
     $totalAttendees = (int)$pdo->query("SELECT COUNT(*) c FROM attendees")->fetch()['c'];
-    $todayCheckins  = (int)$pdo->query("SELECT COUNT(*) c FROM attendance WHERE attendance_date = CURDATE()")->fetch()['c'];
+    $todayCheckins  = (int)$pdo->query("SELECT COUNT(*) c FROM attendance WHERE attendance_date = CURRENT_DATE")->fetch()['c'];
 
     $recentEvents = $pdo->query(
         "SELECT e.*, (SELECT COUNT(*) FROM attendees a WHERE a.event_id = e.id) AS attendee_count
@@ -38,7 +38,7 @@ if (isSuperAdmin()) {
     $stmt = $pdo->prepare(
         "SELECT COUNT(*) c FROM attendance at
            INNER JOIN events e ON e.id = at.event_id
-          WHERE at.attendance_date = CURDATE() AND e.created_by = ?"
+          WHERE at.attendance_date = CURRENT_DATE AND e.created_by = ?"
     );
     $stmt->execute([$uid]);
     $todayCheckins = (int)$stmt->fetch()['c'];

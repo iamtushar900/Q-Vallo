@@ -37,15 +37,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid()) {
             $pdo->prepare("DELETE FROM operator_assignments WHERE operator_id = ?")->execute([$id]);
         } else {
             // Regular admin: only clear assignments to events they own so we
-            // don't blow away assignments made by another admin.
+            // don't blow away assignments made by another admin. Subquery form
+            // works on MySQL and Postgres (Supabase); multi-table DELETE does not.
             $pdo->prepare(
-                "DELETE oa FROM operator_assignments oa
-                   INNER JOIN events e ON e.id = oa.event_id
-                  WHERE oa.operator_id = ? AND e.created_by = ?"
+                "DELETE FROM operator_assignments
+                  WHERE operator_id = ?
+                    AND event_id IN (SELECT id FROM events WHERE created_by = ?)"
             )->execute([$id, currentUserId()]);
         }
         if ($selected) {
-            $ins = $pdo->prepare("INSERT IGNORE INTO operator_assignments (operator_id, event_id) VALUES (?, ?)");
+            // MySQL has INSERT IGNORE; Postgres has ON CONFLICT DO NOTHING. Both
+            // silently drop rows that would violate the unique (operator_id,
+            // event_id) constraint from operator_assignments.
+            $insertSql = dbIsPgsql()
+                ? "INSERT INTO operator_assignments (operator_id, event_id) VALUES (?, ?) ON CONFLICT DO NOTHING"
+                : "INSERT IGNORE INTO operator_assignments (operator_id, event_id) VALUES (?, ?)";
+            $ins = $pdo->prepare($insertSql);
             foreach ($selected as $evId) {
                 $ins->execute([$id, $evId]);
             }
