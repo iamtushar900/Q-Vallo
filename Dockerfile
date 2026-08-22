@@ -22,6 +22,11 @@ RUN a2enmod rewrite headers
 RUN sed -ri -e 's!Listen 80!Listen ${PORT}!g' /etc/apache2/ports.conf \
     && sed -ri -e 's!<VirtualHost \*:80>!<VirtualHost *:${PORT}>!g' /etc/apache2/sites-available/*.conf
 
+# The base image ships with `AllowOverride None` in /etc/apache2/apache2.conf,
+# which silently disables every .htaccess in the app (including our
+# pretty-URL rewrites). Flip it to All so the root .htaccess takes effect.
+RUN sed -ri -e 's!AllowOverride None!AllowOverride All!g' /etc/apache2/apache2.conf
+
 EXPOSE 10000
 
 CMD ["apache2-foreground"]

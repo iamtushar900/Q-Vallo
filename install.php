@@ -75,13 +75,13 @@ if ($pdo && !$adminExists && !$error && $_SERVER['REQUEST_METHOD'] === 'POST') {
   <?php elseif ($adminExists && !$done): ?>
     <div class="auth-title">Already set up</div>
     <p class="auth-sub">An admin account already exists for this installation.</p>
-    <a class="btn btn-primary" href="login.php">Go to login</a>
+    <a class="btn btn-primary" href="login">Go to login</a>
 
   <?php elseif ($done): ?>
     <div class="result-icon" style="background:var(--valid-bg);color:var(--valid);margin:0 auto 16px;"><?php require_once 'includes/icons.php'; echo icon('check-circle'); ?></div>
     <div class="auth-title text-center">Admin account created</div>
     <p class="auth-sub text-center">You can now sign in with the credentials you just set.</p>
-    <a class="btn btn-primary" href="login.php">Go to login</a>
+    <a class="btn btn-primary" href="login">Go to login</a>
 
   <?php else: ?>
     <div class="auth-title">Create the super-admin account</div>

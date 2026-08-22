@@ -77,7 +77,13 @@ function currentUserRole() {
     return $_SESSION['role'] ?? '';
 }
 
-/** Base URL path helper so links work whether the app sits at the domain root or a sub-folder */
+/**
+ * Base URL path helper so links work whether the app sits at the domain
+ * root or a sub-folder. Also strips any trailing / query-preceding `.php`
+ * so every generated URL is extension-less — the root .htaccess rewrites
+ * `/foo` back to `foo.php` internally, and 301-redirects any direct
+ * `foo.php` GET to the pretty version.
+ */
 function baseUrl($path = '') {
     static $base = null;
     if ($base === null) {
@@ -86,6 +92,9 @@ function baseUrl($path = '') {
         $script = preg_replace('#/(admin|api)$#', '', $script);
         $base = rtrim($script, '/');
     }
+    // Drop the .php extension from generated URLs. Handles "foo.php",
+    // "foo.php?x=1", and paths that are already extension-less.
+    $path = preg_replace('#\.php(\?|$)#', '$1', $path);
     return $base . '/' . ltrim($path, '/');
 }
 

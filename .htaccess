@@ -1,6 +1,48 @@
-Options -Indexes
+Options -Indexes -MultiViews +FollowSymLinks
 
-# Never let PHP source in /vendor-style folders be listed even if reached directly
 <IfModule mod_headers.c>
     Header set X-Content-Type-Options "nosniff"
+</IfModule>
+
+# =============================================================
+# Extension-less URLs (pretty URLs).
+#
+# Requires mod_rewrite (enabled in XAMPP by default and in this
+# project's Dockerfile via `a2enmod rewrite`). Requires
+# AllowOverride All — set for the Render container in Dockerfile.
+#
+# Behaviour:
+#   /login       — served internally by login.php
+#   /login.php   — 301 redirects to /login (GET only)
+#   /index.php   — 301 redirects to /
+#   /index       — 301 redirects to /
+# POST forms are never redirected (a 301 would drop the request
+# body and break sign-in / every save action) — they route
+# straight through the internal rewrite instead.
+# =============================================================
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# 1) Skip real static assets entirely (perf).
+RewriteRule \.(css|js|png|jpg|jpeg|gif|svg|webp|ico|mp4|webm|woff2?|ttf|json|xml|txt|map)$ - [L]
+
+# 2) /path/index(.php)? -> /path/
+RewriteCond %{REQUEST_METHOD} =GET
+RewriteCond %{THE_REQUEST} \s/+((?:[^\s?]*?/)?)index(?:\.php)?[\s?] [NC]
+RewriteRule ^ /%1 [R=301,L]
+
+# 3) /foo.php -> /foo  (GET only, preserves query string automatically)
+RewriteCond %{REQUEST_METHOD} =GET
+RewriteCond %{THE_REQUEST} \s/+(.+?)\.php[\s?] [NC]
+RewriteRule ^ /%1 [R=301,L]
+
+# 4) Internally serve foo.php when /foo is requested — for both GET
+# and POST. This is the rule that actually makes the app work at the
+# pretty URL.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^(.+?)/?$ $1.php [QSA,L]
+
 </IfModule>

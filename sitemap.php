@@ -24,7 +24,7 @@ echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
     <priority>1.0</priority>
   </url>
   <url>
-    <loc><?= htmlspecialchars($base . '/login.php', ENT_QUOTES) ?></loc>
+    <loc><?= htmlspecialchars($base . '/login', ENT_QUOTES) ?></loc>
     <lastmod><?= $today ?></lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
