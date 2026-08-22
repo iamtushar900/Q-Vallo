@@ -19,3 +19,8 @@ uploads/*
 !uploads/imports/
 uploads/imports/*
 !uploads/imports/.gitkeep
+
+# Runtime traffic tracker JSON (super-admin's stats page reads it).
+# Regenerated on every login-page open — never source-controlled.
+data/*
+!data/.htaccess
