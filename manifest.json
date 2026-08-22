@@ -2,7 +2,7 @@
   "name": "Q-Vallo — QR Attendance & Meal Validation",
   "short_name": "Q-Vallo",
   "description": "Scan QR passes at the gate to validate entries and meal servings.",
-  "start_url": "./index.php",
+  "start_url": "./login.php",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

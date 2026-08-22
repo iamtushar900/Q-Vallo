@@ -1,15 +1,17 @@
 # Q-Vallo robots policy
-# The only page worth indexing is the marketing/login screen at /login.php.
-# Everything else (admin dashboard, scan APIs, data files) is behind auth
-# and should never appear in search results.
+# The public pages worth indexing are the marketing home (/) and the sign-in
+# screen (/login.php). Everything else (admin dashboard, scan APIs, data
+# files) is behind auth and should never appear in search results.
 
 User-agent: *
 Allow: /$
+Allow: /index.php
 Allow: /login.php
 Allow: /manifest.json
 Allow: /assets/css/
 Allow: /assets/img/
 Allow: /assets/js/
+Allow: /assets/q-vallo-intro.mp4
 
 Disallow: /admin/
 Disallow: /api/

@@ -4,8 +4,9 @@ require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/icons.php';
 require_once __DIR__ . '/includes/hits.php';
 
-// Count this open. Cheap: one flock + one write. Runs before any redirect
-// so a logged-in user hitting the URL still counts.
+// Count this open. Most visitors will already have hit index.php first
+// (which also increments), but people who land on /login.php directly
+// via bookmark or shared link should still be counted.
 recordLoginHit();
 
 if (isLoggedIn()) {
@@ -109,16 +110,6 @@ $metaDesc = 'Q-Vallo — mobile-first QR pass validation for events. Scan attend
 <link rel="apple-touch-icon" href="<?= baseUrl('assets/img/q-vallo.png') ?>">
 
 <style>
-/* ---------- Intro-video overlay ---------------------------------- */
-.intro-overlay {
-    position: fixed; inset: 0; z-index: 999;
-    background: #000;
-    display: none;
-    align-items: center; justify-content: center;
-}
-.intro-overlay.on { display: flex; }
-.intro-overlay video { max-width: 100%; max-height: 100%; object-fit: contain; }
-
 /* ---------- Page frame ------------------------------------------- */
 body {
     min-height: 100vh;
@@ -272,13 +263,6 @@ form.login-form .btn-primary {
 </head>
 <body>
 
-<!-- Intro video (muted autoplay, no controls, once per tab session) -->
-<div class="intro-overlay" id="intro-overlay" aria-hidden="true">
-  <video id="intro-video" muted playsinline preload="auto">
-    <source src="<?= baseUrl('assets/q-vallo-intro.mp4') ?>" type="video/mp4">
-  </video>
-</div>
-
 <main class="login-card">
   <div class="brand-row">
     <img src="assets/img/q-vallo.png" alt="<?= e(APP_NAME) ?>" class="logo-image" onerror="this.style.display='none'">
@@ -364,36 +348,6 @@ form.login-form .btn-primary {
 </main>
 
 <script>
-// ---------- Intro video: once per tab session, muted, no controls ----
-(function () {
-    const KEY = 'qv_intro_played_v1';
-    const overlay = document.getElementById('intro-overlay');
-    const video = document.getElementById('intro-video');
-    if (!overlay || !video) return;
-
-    // Skip when already installed as a PWA — gate staff need fast access.
-    const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-    if (standalone || sessionStorage.getItem(KEY)) return;
-
-    let done = false;
-    const finish = function () {
-        if (done) return;
-        done = true;
-        sessionStorage.setItem(KEY, '1');
-        overlay.classList.remove('on');
-        try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
-    };
-
-    overlay.classList.add('on');
-    video.muted = true;
-    const play = video.play();
-    if (play && typeof play.catch === 'function') play.catch(finish);
-
-    video.addEventListener('ended', finish);
-    video.addEventListener('error', finish);
-    setTimeout(finish, 10000);
-})();
-
 // ---------- Geo tally: fire-and-forget after paint ------------------
 // The server-side counter already incremented on this page load. This
 // small async call resolves the visitor's country/region and merges the
