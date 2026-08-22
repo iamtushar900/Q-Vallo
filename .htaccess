@@ -1,0 +1,6 @@
+Options -Indexes
+
+# Never let PHP source in /vendor-style folders be listed even if reached directly
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+</IfModule>

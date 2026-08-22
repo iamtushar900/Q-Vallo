@@ -1,0 +1,21 @@
+# OS / editor cruft
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.log
+
+# Local secrets — never commit real DB credentials.
+# The tracked config/database.php ships with placeholder values that
+# honor env vars in production.
+.env
+.env.local
+config/database.local.php
+
+# User uploads at runtime (imported CSVs, generated QR bundles etc.)
+uploads/*
+!uploads/.htaccess
+!uploads/imports/
+uploads/imports/*
+!uploads/imports/.gitkeep
