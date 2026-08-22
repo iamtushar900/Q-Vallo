@@ -2,6 +2,11 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/icons.php';
+require_once __DIR__ . '/includes/hits.php';
+
+// Count this open. Cheap: one flock + one write. Runs before any redirect
+// so a logged-in user hitting the URL still counts.
+recordLoginHit();
 
 if (isLoggedIn()) {
     header('Location: ' . baseUrl(isAdmin() ? 'admin/dashboard.php' : 'scan.php'));
@@ -33,13 +38,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+
+// Absolute URL — used for canonical + OG so social previews work anywhere.
+$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+       || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') ? 'https' : 'http';
+$host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+$canonical = $scheme . '://' . $host . baseUrl('login.php');
+$ogImage   = $scheme . '://' . $host . baseUrl('assets/img/q-vallo.png');
+
+$metaDesc = 'Q-Vallo — mobile-first QR pass validation for events. Scan attendee QR codes at the gate to prevent double meal servings and duplicate check-ins. Per-admin event scoping, super-admin controls, installable as a mobile app.';
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>Sign in · <?= e(APP_NAME) ?></title>
+<title>Q-Vallo · QR Attendance &amp; Meal Validation for Events</title>
+
+<!-- SEO -->
+<meta name="description" content="<?= e($metaDesc) ?>">
+<meta name="keywords" content="QR attendance, event check-in, meal validation, QR pass scanner, gate check-in, event management, attendance app, Q-Vallo">
+<meta name="author" content="Tushar Ranjan Mallick">
+<link rel="canonical" href="<?= e($canonical) ?>">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Q-Vallo">
+<meta property="og:title" content="Q-Vallo — QR Attendance &amp; Meal Validation">
+<meta property="og:description" content="<?= e($metaDesc) ?>">
+<meta property="og:image" content="<?= e($ogImage) ?>">
+<meta property="og:url" content="<?= e($canonical) ?>">
+<meta property="og:locale" content="en_US">
+
+<!-- Twitter -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Q-Vallo — QR Attendance &amp; Meal Validation">
+<meta name="twitter:description" content="<?= e($metaDesc) ?>">
+<meta name="twitter:image" content="<?= e($ogImage) ?>">
+
+<!-- Structured data — tells Google this is a WebApplication -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Q-Vallo",
+  "description": <?= json_encode($metaDesc) ?>,
+  "url": <?= json_encode($canonical) ?>,
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Any (Web)",
+  "browserRequirements": "Requires a modern mobile or desktop browser",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": {
+    "@type": "Person",
+    "name": "Tushar Ranjan Mallick",
+    "url": "https://www.linkedin.com/in/tushar-ranjan-mallick-aaa486270"
+  }
+}
+</script>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
@@ -51,12 +107,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="<?= e(APP_NAME) ?>">
 <link rel="apple-touch-icon" href="<?= baseUrl('assets/img/q-vallo.png') ?>">
+
 <style>
-/* ---------- Intro-video overlay ---------------------------------------
-   Fires once per tab session (sessionStorage), muted autoplay, no
-   controls, self-dismisses when the video ends or after 10s if the
-   file 404s / stalls. Set hidden until JS decides to show it so a slow
-   JS load doesn't strand users behind a black screen. -------------- */
+/* ---------- Intro-video overlay ---------------------------------- */
 .intro-overlay {
     position: fixed; inset: 0; z-index: 999;
     background: #000;
@@ -64,70 +117,114 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     align-items: center; justify-content: center;
 }
 .intro-overlay.on { display: flex; }
-.intro-overlay video {
-    max-width: 100%; max-height: 100%;
-    width: auto; height: auto;
-    object-fit: contain;
-}
+.intro-overlay video { max-width: 100%; max-height: 100%; object-fit: contain; }
 
-/* ---------- Login layout --------------------------------------------- */
-.auth-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-}
-.auth-brand {
+/* ---------- Page frame ------------------------------------------- */
+body {
+    min-height: 100vh;
     display: flex;
     align-items: center;
-    gap: 14px;
+    justify-content: center;
+    padding: 24px 16px;
+    background:
+      radial-gradient(1200px 500px at 50% -200px, rgba(205,162,56,.12), transparent 60%),
+      #0a0c12;
+}
+
+/* Card container replaces the old flat .auth-wrap */
+.login-card {
+    width: 100%;
+    max-width: 400px;
+    background: linear-gradient(180deg, var(--bg-elevated) 0%, var(--bg) 100%);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 26px 22px 22px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.02) inset;
+}
+
+/* ---------- Brand row ------------------------------------------- */
+.brand-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 18px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border-soft);
+}
+.brand-row .logo-image { max-height: 52px; width: auto; display: block; }
+.brand-row .name { font-family: var(--font-display); font-weight: 800; font-size: 20px; line-height: 1.1; letter-spacing: .3px; }
+.brand-row .tag  { font-size: 11px; color: var(--text-dim); margin-top: 3px; letter-spacing: .4px; text-transform: uppercase; }
+
+/* ---------- Form heading + form -------------------------------- */
+.login-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 20px;
     margin-bottom: 4px;
+    color: var(--text);
 }
-.auth-brand .brand-logo {
-    display: flex; align-items: center; justify-content: center;
-    flex-shrink: 0;
+.login-hint {
+    font-size: 12.5px;
+    color: var(--text-dim);
+    margin-bottom: 18px;
 }
-.auth-brand .logo-image {
-    max-height: 68px; width: auto; display: block;
+form.login-form .field { margin-bottom: 14px; }
+form.login-form .field label {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+    letter-spacing: .3px;
+    font-weight: 600;
+    text-transform: uppercase;
 }
-.auth-brand .name  { font-family: var(--font-display); font-weight: 800; font-size: 22px; line-height: 1.1; }
-.auth-brand .tag   { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; letter-spacing: .3px; }
-
-.auth-title { margin: 8px 0 -4px; }
-
-form .field { margin-bottom: 14px; }
+form.login-form input[type="text"],
+form.login-form input[type="password"] {
+    width: 100%;
+}
+form.login-form .btn-primary {
+    margin-top: 6px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    font-weight: 700;
+    letter-spacing: .3px;
+}
 
 .password-wrapper { position: relative; display: flex; align-items: center; }
-.password-wrapper input { width: 100%; padding-right: 48px; }
+.password-wrapper input { width: 100%; padding-right: 46px; }
 .toggle-password {
-    position: absolute; right: 12px;
+    position: absolute; right: 10px;
     background: none; border: none; cursor: pointer;
     padding: 4px;
     display: flex; align-items: center; justify-content: center;
     color: #94a3b8;
-    transition: color 0.2s;
     line-height: 1;
 }
 .toggle-password:hover { color: #cbd5e1; }
-.toggle-password svg { width: 22px; height: 22px; }
+.toggle-password svg { width: 20px; height: 20px; }
 
-/* Install-as-app: collapsed by default so the screen isn't crowded. */
+/* ---------- Divider ------------------------------------------- */
+.card-divider {
+    margin: 20px -22px 0;
+    padding: 16px 22px 0;
+    border-top: 1px solid var(--border-soft);
+}
+
+/* ---------- Install-as-app (collapsed) ------------------------ */
 .install-toggle {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 12px 14px;
-    background: var(--bg-elevated);
+    padding: 10px 12px;
+    background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     cursor: pointer;
     user-select: none;
     color: var(--text);
-    font-size: 13.5px; font-weight: 600;
+    font-size: 13px; font-weight: 600;
 }
 .install-toggle .left { display: flex; align-items: center; gap: 10px; }
-.install-toggle svg.icon { width: 18px; height: 18px; color: var(--brass-soft); }
-.install-toggle .chevron {
-    width: 18px; height: 18px; color: var(--text-dim);
-    transition: transform .2s;
-}
+.install-toggle svg.icon { width: 17px; height: 17px; color: var(--brass-soft); }
+.install-toggle .chevron { width: 17px; height: 17px; color: var(--text-dim); transition: transform .2s; }
 .install-toggle.open .chevron { transform: rotate(180deg); }
 
 .install-body-wrap { display: none; margin-top: 10px; }
@@ -135,13 +232,12 @@ form .field { margin-bottom: 14px; }
 .install-body-wrap .btn { margin-bottom: 10px; }
 .install-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
 .install-tab {
-    flex: 1;
-    padding: 6px 10px;
+    flex: 1; padding: 5px 8px;
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--surface-2);
     border: 1px solid var(--border-soft);
     color: var(--text-dim);
-    font-size: 12px;
+    font-size: 11.5px;
     text-align: center;
     cursor: pointer;
     user-select: none;
@@ -155,25 +251,23 @@ form .field { margin-bottom: 14px; }
 .install-body.active { display: block; }
 .install-body ol {
     margin: 0; padding-left: 18px;
-    font-size: 12.5px; color: var(--text-dim); line-height: 1.55;
+    font-size: 12px; color: var(--text-dim); line-height: 1.55;
 }
 .install-body ol b { color: var(--text); }
 .install-panel-outer[hidden] { display: none !important; }
 
-/* Compact single-line footer at the very bottom */
-.auth-footer {
-    margin-top: 12px;
+/* ---------- Footer -------------------------------------------- */
+.card-footer {
+    margin-top: 18px;
     text-align: center;
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--text-faint);
     line-height: 1.6;
 }
-.auth-footer a {
-    color: var(--brass-soft);
-    text-decoration: none;
-}
-.auth-footer a:hover { text-decoration: underline; }
-.auth-footer .sep { margin: 0 8px; opacity: .5; }
+.card-footer a { color: var(--brass-soft); text-decoration: none; }
+.card-footer a:hover { text-decoration: underline; }
+.card-footer .sep { margin: 0 6px; opacity: .5; }
+.card-footer .line { display: block; }
 </style>
 </head>
 <body>
@@ -185,30 +279,29 @@ form .field { margin-bottom: 14px; }
   </video>
 </div>
 
-<div class="auth-wrap">
-  <div class="auth-brand">
-    <div class="brand-logo">
-      <img src="assets/img/q-vallo.png" alt="<?= e(APP_NAME) ?>" class="logo-image" onerror="this.style.display='none'">
-    </div>
+<main class="login-card">
+  <div class="brand-row">
+    <img src="assets/img/q-vallo.png" alt="<?= e(APP_NAME) ?>" class="logo-image" onerror="this.style.display='none'">
     <div>
       <div class="name"><?= e(APP_NAME) ?></div>
       <div class="tag"><?= e(APP_TAGLINE) ?></div>
     </div>
   </div>
 
-  <div class="auth-title">Welcome back</div>
+  <div class="login-title">Welcome back</div>
+  <div class="login-hint">Sign in with the credentials your admin gave you.</div>
 
   <?php if ($error): ?>
-    <div class="auth-error"><?= e($error) ?></div>
+    <div class="auth-error" style="margin-bottom:14px;"><?= e($error) ?></div>
   <?php endif; ?>
 
-  <form method="POST" autocomplete="off">
+  <form method="POST" autocomplete="off" class="login-form">
     <div class="field">
-      <label>Username</label>
-      <input type="text" name="username" placeholder="e.g. gate.desk1" required autofocus>
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username" placeholder="e.g. gate.desk1" required autofocus>
     </div>
     <div class="field">
-      <label>Password</label>
+      <label for="password">Password</label>
       <div class="password-wrapper">
         <input type="password" name="password" id="password" placeholder="••••••••" required>
         <button type="button" class="toggle-password" id="togglePassword" aria-label="Toggle password visibility">
@@ -219,52 +312,56 @@ form .field { margin-bottom: 14px; }
         </button>
       </div>
     </div>
-    <button class="btn btn-primary" type="submit">Sign in</button>
+    <button class="btn btn-primary" type="submit" style="width:100%;">Sign in</button>
   </form>
 
-  <div class="install-panel-outer" id="install-panel">
-    <div class="install-toggle" id="install-toggle" role="button" aria-expanded="false" tabindex="0">
-      <div class="left">
-        <svg class="icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+  <div class="card-divider">
+    <div class="install-panel-outer" id="install-panel">
+      <div class="install-toggle" id="install-toggle" role="button" aria-expanded="false" tabindex="0">
+        <div class="left">
+          <svg class="icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+          </svg>
+          Install as mobile app
+        </div>
+        <svg class="chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
         </svg>
-        Install as mobile app
       </div>
-      <svg class="chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-      </svg>
-    </div>
-    <div class="install-body-wrap" id="install-body-wrap">
-      <button type="button" class="btn btn-primary" id="install-btn" style="display:none;">
-        Install on this device
-      </button>
-      <div class="install-tabs" role="tablist">
-        <div class="install-tab active" data-tab="android" role="tab">Android</div>
-        <div class="install-tab" data-tab="ios" role="tab">iPhone / iPad</div>
-      </div>
-      <div class="install-body active" data-body="android">
-        <ol>
-          <li>Tap the browser <b>⋮ menu</b> (top-right in Chrome).</li>
-          <li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li>
-          <li>Confirm — the app icon appears on your home screen.</li>
-        </ol>
-      </div>
-      <div class="install-body" data-body="ios">
-        <ol>
-          <li>Open this page in <b>Safari</b> (not Chrome).</li>
-          <li>Tap the <b>Share</b> button (square with an up arrow).</li>
-          <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
-        </ol>
+      <div class="install-body-wrap" id="install-body-wrap">
+        <button type="button" class="btn btn-primary" id="install-btn" style="display:none;">
+          Install on this device
+        </button>
+        <div class="install-tabs" role="tablist">
+          <div class="install-tab active" data-tab="android" role="tab">Android</div>
+          <div class="install-tab" data-tab="ios" role="tab">iPhone / iPad</div>
+        </div>
+        <div class="install-body active" data-body="android">
+          <ol>
+            <li>Tap the browser <b>⋮ menu</b> (top-right in Chrome).</li>
+            <li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li>
+            <li>Confirm — the app icon appears on your home screen.</li>
+          </ol>
+        </div>
+        <div class="install-body" data-body="ios">
+          <ol>
+            <li>Open this page in <b>Safari</b> (not Chrome).</li>
+            <li>Tap the <b>Share</b> button (square with an up arrow).</li>
+            <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
+          </ol>
+        </div>
       </div>
     </div>
   </div>
 
-  <div class="auth-footer">
-    Developed by <a href="https://www.linkedin.com/in/tushar-ranjan-mallick-aaa486270" target="_blank" rel="noopener">Tushar Ranjan Mallick</a>
-    <span class="sep">·</span>
-    © 2026 <?= e(APP_NAME) ?>
+  <div class="card-footer">
+    <span class="line">
+      Developed by
+      <a href="https://www.linkedin.com/in/tushar-ranjan-mallick-aaa486270" target="_blank" rel="noopener">Tushar Ranjan Mallick</a>
+    </span>
+    <span class="line">© 2026 <?= e(APP_NAME) ?> · All rights reserved</span>
   </div>
-</div>
+</main>
 
 <script>
 // ---------- Intro video: once per tab session, muted, no controls ----
@@ -274,8 +371,7 @@ form .field { margin-bottom: 14px; }
     const video = document.getElementById('intro-video');
     if (!overlay || !video) return;
 
-    // If PWA is installed and page is running standalone, skip the video —
-    // gate staff pulling their phones out don't want to sit through it.
+    // Skip when already installed as a PWA — gate staff need fast access.
     const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
     if (standalone || sessionStorage.getItem(KEY)) return;
 
@@ -285,32 +381,36 @@ form .field { margin-bottom: 14px; }
         done = true;
         sessionStorage.setItem(KEY, '1');
         overlay.classList.remove('on');
-        // Free memory
         try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
     };
 
     overlay.classList.add('on');
-    // Autoplay only works when muted; keep it muted.
     video.muted = true;
     const play = video.play();
     if (play && typeof play.catch === 'function') play.catch(finish);
 
     video.addEventListener('ended', finish);
     video.addEventListener('error', finish);
-    // Safety cap: if the video stalls or 404s, don't lock the user out.
     setTimeout(finish, 10000);
 })();
 
-// Register the service worker so this page becomes installable as a PWA.
+// ---------- Geo tally: fire-and-forget after paint ------------------
+// The server-side counter already incremented on this page load. This
+// small async call resolves the visitor's country/region and merges the
+// tally into the same JSON file. Doesn't block anything.
+window.addEventListener('load', function () {
+    setTimeout(function () {
+        try { fetch(<?= json_encode(baseUrl('api/hit_geo.php')) ?>, { credentials: 'omit', cache: 'no-store' }); } catch (e) {}
+    }, 400);
+});
+
+// ---------- PWA / install-app UI -----------------------------------
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
         navigator.serviceWorker.register(<?= json_encode(baseUrl('assets/js/sw.js')) ?>).catch(function(){});
     });
 }
 
-// "Install as mobile app" handling. Chrome/Edge fire beforeinstallprompt
-// when installable; iOS Safari doesn't, so we always show the platform
-// tabs as a fallback inside the collapsed section.
 (function () {
     let deferredPrompt = null;
     const installBtn   = document.getElementById('install-btn');
@@ -318,12 +418,10 @@ if ('serviceWorker' in navigator) {
     const toggle       = document.getElementById('install-toggle');
     const bodyWrap     = document.getElementById('install-body-wrap');
 
-    // If already installed as a PWA, hide the whole panel.
     if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
         if (panel) panel.hidden = true;
     }
 
-    // Collapsible section
     function setOpen(open) {
         toggle.classList.toggle('open', open);
         bodyWrap.classList.toggle('open', open);
@@ -358,7 +456,6 @@ if ('serviceWorker' in navigator) {
         if (panel) panel.hidden = true;
     });
 
-    // Platform tabs
     document.querySelectorAll('.install-tab').forEach(function (tab) {
         tab.addEventListener('click', function () {
             document.querySelectorAll('.install-tab').forEach(t => t.classList.remove('active'));
@@ -369,7 +466,6 @@ if ('serviceWorker' in navigator) {
         });
     });
 
-    // Default the tabs to the visitor's platform.
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
     if (isIOS) {
         const iosTab = document.querySelector('.install-tab[data-tab="ios"]');
@@ -377,15 +473,15 @@ if ('serviceWorker' in navigator) {
     }
 })();
 
-// Password visibility toggle
+// ---------- Password visibility -----------------------------------
 document.addEventListener('DOMContentLoaded', function() {
     const toggleBtn = document.getElementById('togglePassword');
     const passwordInput = document.getElementById('password');
+    if (!toggleBtn || !passwordInput) return;
 
     toggleBtn.addEventListener('click', function() {
         const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
         passwordInput.setAttribute('type', type);
-
         const svg = toggleBtn.querySelector('svg');
         if (type === 'text') {
             svg.innerHTML = `

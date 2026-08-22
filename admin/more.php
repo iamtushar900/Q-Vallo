@@ -49,6 +49,11 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="main"><div class="title">Admins</div><div class="sub">Create, disable or remove admin accounts</div></div>
     <div class="chev"><?= icon('chevron-right') ?></div>
   </a>
+  <a class="list-row" href="<?= baseUrl('admin/stats.php') ?>">
+    <div class="avatar"><?= icon('chart') ?></div>
+    <div class="main"><div class="title">Traffic stats</div><div class="sub">Daily &amp; total login-page opens · pie by country</div></div>
+    <div class="chev"><?= icon('chevron-right') ?></div>
+  </a>
   <?php endif; ?>
   <a class="list-row" href="<?= baseUrl('admin/operators.php') ?>">
     <div class="avatar"><?= icon('shield') ?></div>
